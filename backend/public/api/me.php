@@ -23,16 +23,18 @@ try {
     require_once dirname(__DIR__, 2) . '/src/database.php';
     require_once dirname(__DIR__, 2) . '/src/user.php';
 
-    // 保留原本順序：先確認身份，再連資料庫。
-    // 先檢查 Session 是否已登入，再連 MySQL；沒有身份就直接回覆 401。
-    requireMemberId();
+    // 首頁載入時，訪客也會詢問目前登入的是誰。
+    // sendSuccess(null) 回傳 HTTP 200 和空的會員資料，並在這裡結束，不必連線資料庫。
+    if (getSessionMemberId() === null) {
+        sendSuccess(null);
+    }
 
     // 取得 MySQL 連線工具，後面的查詢才有辦法執行；連不上由 catch 回覆通用錯誤。
     $pdo = connectDatabase();
     // 先前只確認 Session 編號，現在連線後再驗證會員存在並讀公開欄位與擁有權。
     $user = requireAuthenticatedMember($pdo);
 
-    // 成功交回目前會員；不回 password_hash。未登入由共用工具直接回 401，服務異常才到下方 503。
+    // 驗證通過才回傳公開資料。展示帳號過期仍由上面的驗證回覆 401。
     sendSuccess($user);
 // 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
 // 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。

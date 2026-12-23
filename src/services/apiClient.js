@@ -5,6 +5,27 @@
 
 import { HEALTH_CHECK_TIMEOUT_MS } from '../config/system'
 
+// 保存取得目前會員身分的函式。
+// 初始為 null，代表網站尚未設定如何取得會員身分。
+let getCurrentMember = null
+
+// 保存帳號過期時需要執行的函式。
+// 實際的登出、提示訊息及頁面跳轉，交給 main.js 負責。
+let onAccountExpired = null
+
+// 提供給 main.js 設定會員過期的處理方式。
+// 這裡只保存兩個函式，等真正發送 API 或發現帳號過期時才執行。
+//
+// getMember：負責取得目前登入的會員。
+// handleExpired：負責處理帳號過期後的動作。
+//
+// 這樣 apiClient.js 就不需要直接引入 authStore 或 router，
+// 避免不同檔案互相引用而造成初始化錯誤。
+export function setupAccountExpiration(getMember, handleExpired) {
+    getCurrentMember = getMember
+    onAccountExpired = handleExpired
+}
+
 // 統一保存 API 錯誤資訊。
 // 建立專案共用的錯誤類型；extends Error 表示沿用 JS 內建錯誤，再加欄位。
 // constructor 是 new ApiError() 時執行的函式；super(message) 先保存基本錯誤訊息。
@@ -39,6 +60,14 @@ async function requestApiJson(
         timeoutMs = HEALTH_CHECK_TIMEOUT_MS,
     } = {}
 ) {
+    // 在發送 API 之前，先記住目前登入的會員。
+    // 假設會員 A 發出請求，等待期間登出並改成會員 B，
+    // 就能避免會員 A 的過期回覆導致會員 B 被登出。
+    //
+    // ?.() 表示有設定這個函式才執行。
+    // ?? null 表示沒有取得會員資料時，就記錄為 null。
+    const requestMember = getCurrentMember?.() ?? null
+
     // headers 是隨請求帶的說明。Accept 表示希望收到 JSON；POST 的 Content-Type 表示送出 JSON。
     const headers = {
         Accept: 'application/json',
@@ -117,8 +146,8 @@ async function requestApiJson(
                 {
                     fields:
                         fields
-                        && typeof fields === 'object'
-                        && !Array.isArray(fields)
+                            && typeof fields === 'object'
+                            && !Array.isArray(fields)
                             ? fields
                             : null,
                     retryAfter,
@@ -140,7 +169,32 @@ async function requestApiJson(
         return payload.data
     } catch (error) {
         // 已經分類好的 API 錯誤直接保留；不能把 401、409 等都改成網路失敗。
-        if (error instanceof ApiError) throw error
+        // instanceof 用來確認這個錯誤是否為我們建立的 ApiError。
+        if (error instanceof ApiError) {
+            // 以下條件必須全部成立，才通知系統處理帳號過期。
+            if (
+                // 401 代表後端拒絕目前的會員身分。
+                error.status === 401
+
+                // 確認原因是帳號已過期，避免一般登入失敗也觸發登出。
+                && error.code === 'ACCOUNT_EXPIRED'
+
+                // 發送請求時確實有登入會員。
+                && requestMember !== null
+
+                // 確認現在仍然是當初發送請求時的會員物件。
+                // 如果已登出、切換會員，就忽略這次過期通知。
+                && getCurrentMember?.() === requestMember
+            ) {
+                // 通知 main.js 執行帳號過期處理。
+                // ?.() 代表有設定處理函式時才執行。
+                onAccountExpired?.()
+            }
+
+            // 保留原本的錯誤傳遞機制，
+            // 讓呼叫 API 的功能知道這次操作沒有成功。
+            throw error
+        }
 
         // 我們的逾時計時器主動中止時用 TIMEOUT，其餘 fetch 層失敗用 NETWORK_ERROR，方便外面分辨。
         if (controller.signal.aborted) {
@@ -148,7 +202,7 @@ async function requestApiJson(
         }
 
         throw new ApiError('無法連接後端服務。', 'NETWORK_ERROR')
-    // 不論成功、失敗都清除逾時計時器，避免請求結束後還殘留計時工作。
+        // 不論成功、失敗都清除逾時計時器，避免請求結束後還殘留計時工作。
     } finally {
         // 取消已用完的倒數；即使成功回覆或提早發生錯誤，也必須執行這個收尾。
         clearTimeout(timer)

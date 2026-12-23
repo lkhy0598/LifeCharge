@@ -10,6 +10,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import usersData from '../data/users.json'
 import { useGameStore } from './gameStore'
+import { useNotificationStore } from './notificationStore'
 import {
     normalizeDemoMember,
     getDatabaseMember,
@@ -34,6 +35,15 @@ export const useAuthStore = defineStore('auth', () => {
     const loadStatus = ref('ready')
     const loadError = ref(null)
 
+    // 記錄網站初始化時，是否發現會員帳號已過期。
+    //
+    // false：一般正常啟動。
+    // true：啟動時發現帳號過期，已經自動登出。
+    //
+    // 這個狀態只提供首次路由判斷使用，
+    // 避免過期提示與登入視窗同時出現。
+    const expiredOnStartup = ref(false)
+
     // 保存同一次初始化工作與模式；Promise 就像工作結果領取單，讓多處等同一份結果而不重查 me。
     let initializationPromise = null
     let initializationMode = null
@@ -45,6 +55,95 @@ export const useAuthStore = defineStore('auth', () => {
         // 只要目前公開會員不是 null 就視為已登入；真正每次寫入仍由後端再次確認 Session。
         return currentUser.value !== null
     })
+
+    // ============================================================
+    // 判斷目前登入的會員是否已經過期
+    // ============================================================
+
+    function isMemberExpired() {
+        // 第一步：確認目前是否為 Database 模式。
+        //
+        // !== 代表不等於。
+        // 如果目前使用 Demo 模式，就不需要檢查帳號期限。
+        if (source.value !== 'database') {
+            return false
+        }
+
+        // 第二步：確認目前是否有會員登入。
+        // 如果沒有登入，就沒有帳號需要檢查。
+        if (currentUser.value === null) {
+            return false
+        }
+
+        // 第三步：取得後端提供的帳號到期時間。
+        // 例如 2026-12-29T07:00:00Z。
+        const expiresAt = currentUser.value.expiresAt
+
+        // 如果到期時間為 null，
+        // 代表這位會員沒有使用期限。
+        // 例如原始六位會員及本機資料庫會員。
+        if (expiresAt === null) {
+            return false
+        }
+
+        // 第四步：取得目前時間。
+        //
+        // Date.now() 會回傳從 1970 年 1 月 1 日 UTC
+        // 到目前為止經過的毫秒數。
+        const now = Date.now()
+
+        // 第五步：將後端提供的日期文字轉換成毫秒數。
+        //
+        // 因為目前時間與到期時間必須使用相同單位，
+        // 才能直接比較兩者的大小。
+        const expirationTime = Date.parse(expiresAt)
+
+        // 第六步：比較目前時間與帳號到期時間。
+        //
+        // >= 代表大於或等於。
+        //
+        // true：目前時間已經到達或超過期限。
+        // false：目前時間還沒到達期限。
+        return now >= expirationTime
+    }
+
+    // ============================================================
+    // 處理會員帳號過期
+    // ============================================================
+
+    function handleMemberExpired() {
+        // 第一步：確認目前使用 Database 模式。
+        // 避免影響 Demo 模式的會員登入狀態。
+        if (source.value !== 'database') {
+            return
+        }
+
+        // 第二步：清除前端保存的會員資料。
+        //
+        // currentUser 變成 null 後，
+        // isLoggedIn 就會自動變成 false。
+        // 導覽列的會員頭像及會員資料也會跟著更新。
+        currentUser.value = null
+
+        // 第三步：關閉登入視窗，並清除原本預計前往的頁面。
+        //
+        // 直接使用已經建立好的 cancelLogin()，
+        // 避免重複撰寫相同的程式。
+        cancelLogin()
+
+        // 第四步：取得網站共用的通知工具。
+        // 使用原本 notificationStore 的訊息顯示功能。
+        const notificationStore = useNotificationStore()
+
+        // 第五步：通知使用者帳號已經過期。
+        // 第一個參數是要顯示的提示文字。
+        // 第二個參數 warning 代表警告通知，
+        // App.vue 會自動使用橘色背景、警告圖示並顯示 3 秒。
+        notificationStore.showMessage(
+            '您的展示帳號已過期，請重新註冊。',
+            'warning'
+        )
+    }
 
     // ?. 在沒有會員時避免讀取失敗，?? [] 表示沒值就提供空清單，畫面可以安全判斷已擁有。
     const purchasedGames = computed(() => {
@@ -286,6 +385,40 @@ export const useAuthStore = defineStore('auth', () => {
                 loadStatus.value = 'ready'
                 return currentUser.value
             } catch (error) {
+                // 確認這次錯誤是否為展示會員帳號過期。
+                //
+                // mode === 'database'：
+                // 確認目前使用資料庫模式。
+                //
+                // error.status === 401：
+                // 後端告知目前會員身份已經失效。
+                //
+                // error.code === 'ACCOUNT_EXPIRED'：
+                // 確認身份失效的原因是帳號已滿使用期限。
+                //
+                // 三個條件都符合才執行過期處理，
+                // 避免將網路中斷或資料庫故障誤判為帳號過期。
+                if (
+                    mode === 'database'
+                    && error.status === 401
+                    && error.code === 'ACCOUNT_EXPIRED'
+                ) {
+                    // 清除登入狀態，並顯示帳號過期提示。
+                    handleMemberExpired()
+
+                    // 告訴 Router 這次未登入的原因是帳號過期，
+                    // 首次進入受保護頁面時不需要再開啟登入視窗。
+                    expiredOnStartup.value = true
+
+                    // 帳號過期不影響網站正常使用，
+                    // 因此會員初始化狀態仍然設定為完成。
+                    loadStatus.value = 'ready'
+
+                    // 回傳 null，表示目前沒有登入會員。
+                    // return 也會結束這次處理，
+                    // 避免繼續執行下方的初始化失敗程式。
+                    return null
+                }
                 currentUser.value = null
                 loadStatus.value = 'error'
                 // 失敗保存錯誤摘要；?? 在缺 code／message 時給備用文字，然後 throw 通知 main 顯示失敗。
@@ -477,6 +610,9 @@ export const useAuthStore = defineStore('auth', () => {
         users,
         currentUser,
         isLoggedIn,
+        isMemberExpired,
+        handleMemberExpired,
+        expiredOnStartup,
         purchasedGames,
         login,
         logout,

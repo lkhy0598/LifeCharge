@@ -59,6 +59,33 @@ function normalizeMember(data) {
         throw invalidMember()
     }
 
+    // 檢查後端提供的會員帳號到期時間。
+    //
+    // expiresAt 可能有兩種資料：
+    // null：永久保留的會員，沒有到期限制。
+    // 日期字串：例如 2026-12-29T07:00:00Z。
+    //
+    // 如果不是 null，就必須確認日期格式可以正常使用。
+    if (data.expiresAt !== null) {
+
+        // typeof：檢查資料型別。
+        // !== 'string'：代表收到的資料不是文字。
+        //
+        // Date.parse()：將日期文字轉換成時間戳記。
+        // 如果無法辨識日期，就會得到 NaN。
+        //
+        // Number.isNaN()：判斷轉換結果是否為無效數值。
+        //
+        // ||：只要其中一個條件成立，
+        // 就代表後端提供的到期時間格式有問題。
+        if (
+            typeof data.expiresAt !== 'string'
+            || Number.isNaN(Date.parse(data.expiresAt))
+        ) {
+            throw invalidMember()
+        }
+    }
+
     // 先用設定建立允許的媒體根網址，再把 avatar 接上去；不讓回應任意指向別的主機。
     const base = new URL(DATABASE_MEDIA_BASE_URL)
     // 將相對 avatar 路徑接到設定的根網址；URL 會正規化路徑，所以還要檢查結果沒有越出目錄。
@@ -83,6 +110,12 @@ function normalizeMember(data) {
         displayName: data.displayName,
         avatar: avatar.href,
         purchasedGames: [...data.purchasedGames],
+
+        // 保留後端提供的帳號到期時間。
+        // 讓 authStore 可以在使用者切換頁面時，
+        // 直接比較目前時間與帳號到期時間，
+        // 不需要每次換頁都重新查詢資料庫。
+        expiresAt: data.expiresAt,
     }
 }
 
@@ -99,14 +132,16 @@ async function postMemberAction(path, body) {
 }
 
 // 用途：問 /api/me 目前登入誰，回會員或 null。
-// 只有 401 加 UNAUTHENTICATED 才代表沒登入；資料庫故障仍 throw，不能假裝登出。
+// 訪客收到 200 和 null。帳號過期或服務故障仍交給上層處理。
 export async function getDatabaseMember() {
     try {
         // 查目前 Session 的會員，而不是接受前端傳入任意 userId。
         const data = await getApiJson('/api/me')
+        // null 代表目前是訪客。其他值仍須檢查會員欄位，避免把格式錯誤當成登出。
+        if (data === null) return null
         return normalizeMember(data)
     } catch (error) {
-        // 只有明確未登入，才能回傳 null。
+        // 舊版後端或 Session 對應的會員已不存在時，仍可能收到未登入的 401。
         if (
             // 只有確定是 API 的 401 UNAUTHENTICATED 才回 null；503 必須保留錯誤讓入口提示失敗。
             error instanceof ApiError
@@ -208,4 +243,59 @@ export async function recoverDatabaseSession() {
     await getCsrfToken()
 
     return user
+}
+
+// ============================================================
+// 背景觸發雲端會員清理
+// ============================================================
+
+// async 表示這是一支非同步函式。
+// 等待後端回應期間，網站仍然可以正常操作。
+export async function triggerUserCleanup() {
+    // 確認目前網站是否為 InfinityFree 雲端版本。
+    //
+    // development：本機開發環境。
+    // production：GitHub Pages 展示版本。
+    // infinityfree：InfinityFree 雲端資料庫版本。
+    //
+    // 如果不是 InfinityFree，就不執行會員清理，
+    // 並回傳 false，告訴主程式不需要重新確認會員。
+    if (import.meta.env.MODE !== 'infinityfree') {
+        return false
+    }
+
+    try {
+        // 呼叫後端的會員清理 API。
+        // postMemberAction 會先取得 CSRF Token，
+        // 再將清理請求送到後端。
+        //
+        // {} 表示不需要額外提供會員資料。
+        // await 表示等待後端完成清理並回傳結果。
+        // data 用來接收後端回傳的資料。
+        const data = await postMemberAction('/api/cleanup', {})
+
+        // 後端回傳的資料例如：
+        // {
+        //     enabled: true,
+        //     membersRemoved: true
+        // }
+        //
+        // membersRemoved 代表這次是否有刪除會員。
+        //
+        // === true 表示只有明確收到布林值 true，
+        // 才會通知主程式需要重新確認登入狀態。
+        //
+        // true：有會員被清除，需要重新確認身份。
+        // false：沒有會員被清除，不需要額外查詢。
+        return data.membersRemoved === true
+
+    } catch (error) {
+        // 如果網路中斷、資料庫故障或清理失敗，
+        // 只在開發者工具留下警告。
+        console.warn('背景會員清理暫時無法執行。', error)
+
+        // 清理失敗不代表目前會員已經被刪除，
+        // 因此不要求重新確認身份，維持原本登入狀態。
+        return false
+    }
 }

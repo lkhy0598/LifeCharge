@@ -77,6 +77,62 @@ router.beforeEach((to, from) => {
     const authStore = useAuthStore()
     const systemStore = useSystemStore()
 
+    // 如果網站初始化時已經確認會員帳號過期，
+    // 就特別處理這次的頁面切換。
+    if (authStore.expiredOnStartup) {
+
+        // 使用完這次記錄後立即恢復為 false。
+        // 避免使用者之後主動點擊會員中心時，
+        // 無法正常開啟登入視窗。
+        authStore.expiredOnStartup = false
+
+        // 如果正在重新整理會員中心或結帳頁面，
+        // 就直接返回首頁，不再跳出登入視窗。
+        if (to.meta.requiresAuth) {
+            return { name: 'Home', replace: true }
+        }
+    }
+
+    // ============================================================
+    // 每次切換頁面前，確認目前會員帳號是否已經過期
+    // ============================================================
+
+    // 呼叫 authStore 裡面的會員期限判斷函式。
+    //
+    // true：會員帳號已經過期。
+    // false：會員尚未過期、沒有登入或使用 Demo 模式。
+    //
+    // 這裡直接使用前端已經取得的到期時間，
+    // 不需要每次切換頁面都向資料庫發送請求。
+    if (authStore.isMemberExpired()) {
+
+        // 清除前端登入狀態及會員資料，
+        // 並顯示「您的展示帳號已過期，請重新註冊。」
+        authStore.handleMemberExpired()
+
+        // to 代表使用者準備前往的頁面。
+        //
+        // meta 是我們在路由中自行設定的額外資訊。
+        // requiresAuth 代表這個頁面是否必須登入才能使用。
+        //
+        // 例如會員中心及結帳頁面的 requiresAuth 都是 true。
+        if (to.meta.requiresAuth) {
+
+            // 帳號已經過期，不能繼續前往需要登入的頁面。
+            //
+            // name: 'Home' 代表返回首頁。
+            // replace: true 代表取代目前的瀏覽紀錄。
+            //
+            // return 會結束這次路由判斷，
+            // 避免繼續執行下方原本的登入視窗流程。
+            return { name: 'Home', replace: true }
+        }
+
+        // 如果目的地是一般公開頁面，
+        // 就繼續執行下方原本的路由判斷，
+        // 讓使用者以訪客身份正常瀏覽。
+    }
+
     if (to.meta.demoOnly && !systemStore.isDemo) {
         return { name: 'Home', replace: true }
     }

@@ -3,11 +3,15 @@
 // server 區塊只用在 dev，GitHub Pages／preview 不會幫你轉送 PHP。
 
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
-export default defineConfig({
-  // 公開網站放在 /LifeCharge/ 子路徑，建置圖片與 JS 網址要以它為基準。
-  base: '/LifeCharge/',
+// mode 是這次執行指定的環境名稱。
+// --mode infinityfree 會讀取根目錄的 .env.infinityfree。
+export default defineConfig(({ mode }) => ({
+  // 有設定就使用指定路徑；沒設定則保留 GitHub Pages 路徑。
+  // loadEnv 讀取環境檔，這裡只取 VITE_ 開頭的公開設定。
+  base: loadEnv(mode, process.cwd(), 'VITE_').VITE_BASE_URL
+    || '/LifeCharge/',
   // 執行 Vue 編譯外掛，讓 <template>／<script setup>／樣式可被建成瀏覽器使用的檔案。
   plugins: [vue()],
   // 這組只影響開發伺服器；build 後沒有 Vite proxy，因此公開 Demo 不會依此連你的本機 Apache。
@@ -43,4 +47,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

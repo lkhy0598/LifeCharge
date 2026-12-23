@@ -8,9 +8,24 @@
       <RouterView />
     </v-main>
     <Footer class="mt-5" />
-    <v-snackbar v-model="notificationStore.isOpen" :timeout="1000" location="center" class="success-snackbar">
+    <!--
+    全站共用通知。
+    v-model 控制通知是否顯示。
+    timeout 控制顯示時間，單位為毫秒。
+    location="center" 讓通知出現在畫面中央。
+
+    下方使用三元運算子，寫法為「條件 ? 成立時的值 : 不成立時的值」。
+    如果通知類型為 warning，就顯示 3 秒並使用警告樣式。
+    其他情況則維持原本的 1 秒及成功樣式。
+    -->
+    <v-snackbar v-model="notificationStore.isOpen" :timeout="notificationStore.type === 'warning' ? 3000 : 1000"
+      location="center" :class="notificationStore.type === 'warning' ? 'warning-snackbar' : 'success-snackbar'">
       <div class="d-flex justify-center align-center ga-3">
-        <v-icon icon="mdi-check-circle-outline" :size="28" />
+        <!-- 警告通知使用驚嘆號，成功通知使用打勾圖示。 -->
+        <v-icon :icon="notificationStore.type === 'warning' ? 'mdi-alert-outline' : 'mdi-check-circle-outline'"
+          :size="28" />
+
+        <!-- 顯示 notificationStore 保存的通知文字。 -->
         <span>{{ notificationStore.message }}</span>
       </div>
     </v-snackbar>
@@ -53,5 +68,11 @@ const isCartOpen = ref(false)
 .success-snackbar :deep(.v-snackbar__wrapper) {
   background-color: #E3EDE4;
   color: #486C58;
+}
+
+/* 警告通知使用淺橘色背景及深橘色文字。 */
+.warning-snackbar :deep(.v-snackbar__wrapper) {
+  background-color: #FFF3E0;
+  color: #A65300;
 }
 </style>

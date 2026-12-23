@@ -39,6 +39,8 @@ import { useCartStore } from './stores/cartStore'
 import { useGameStore } from './stores/gameStore'
 import { useSystemStore } from './stores/systemStore'
 import { STARTUP_MIN_DURATION_MS } from './config/system'
+import { triggerUserCleanup } from './services/authService'
+import { setupAccountExpiration } from './services/apiClient'
 
 // 建立這個網站的共用狀態管理器；所有 use...Store 都屬於這份實例，不能每頁重建讓資料分裂。
 const pinia = createPinia()
@@ -92,7 +94,7 @@ try {
     if (savedMode === 'demo' || savedMode === 'database') {
         previousMode = savedMode
     }
-// 瀏覽器可能不允許 sessionStorage；讀取失敗保留 previousMode null，仍可用完整提示正常啟動。
+    // 瀏覽器可能不允許 sessionStorage；讀取失敗保留 previousMode null，仍可用完整提示正常啟動。
 } catch {
     // 無法使用暫存時，仍可正常啟動。
 }
@@ -201,7 +203,97 @@ async function startApplication() {
 
         // 全部完成後才切正式 App；成功才記模式，錯誤時不更新成一個從沒成功進入的模式。
         startupReady.value = true
-    // 任何初始化失敗都走這裡，顯示重新載入按鈕；不在 Database 已選定後再偷偷換 Demo。
+        // 網站初始化完成後，設定 API 統一的帳號過期處理機制。
+        // 只在 Database 模式啟用，Demo 模式維持原本的運作方式。
+        if (mode === 'database') {
+            setupAccountExpiration(
+                // 第一個參數：提供取得目前會員資料的方法。
+                // 每次發送 API 請求時，都會重新取得當下的會員。
+                // 這樣即使使用者中途更換帳號，也能辨識原本的請求屬於誰。
+                () => authStore.currentUser,
+
+                // 第二個參數：當後端確認帳號已經過期時執行。
+                () => {
+                    // 如果已經登出，就不需要再次處理。
+                    // 避免多個 API 同時發現過期，重複顯示提示訊息。
+                    if (!authStore.isLoggedIn) return
+
+                    // 使用之前建立的共用函式。
+                    // 清除會員登入狀態、關閉登入視窗並顯示過期提示。
+                    authStore.handleMemberExpired()
+
+                    // router.currentRoute.value 代表目前所在的頁面。
+                    // meta.requiresAuth 是我們在路由設定中建立的登入限制。
+                    // 如果是會員中心或結帳頁，登出後就不能繼續停留。
+                    if (router.currentRoute.value.meta.requiresAuth) {
+                        // replace 會用首頁取代目前的瀏覽紀錄，
+                        // 避免按上一頁又回到剛才的會員中心或結帳頁。
+                        // void 表示發出跳轉指令後，不需要等待跳轉完成。
+                        void router.replace({ name: 'Home' })
+                    }
+
+                    // 如果目前是首頁、遊戲詳細頁或搜尋頁，
+                    // 就只清除登入狀態及顯示提示，繼續停留在原頁面。
+                }
+            )
+            // 設定完帳號過期處理機制後，繼續執行背景會員清理。
+            // 由於仍在上方的 Database 判斷範圍內，不需要再次判斷模式。
+            try {
+                // 等待後端完成會員清理。
+                // 此時 startupReady 已經是 true，
+                // 因此使用者仍然可以瀏覽網站。
+                //
+                // membersRemoved 會接收到以下其中一種結果：
+                // true：這次有會員被清除。
+                // false：這次沒有會員被清除，或清理未執行成功。
+                const membersRemoved = await triggerUserCleanup()
+
+                // && 代表左右兩個條件都必須成立。
+                //
+                // membersRemoved：這次確實有會員被清除。
+                // authStore.isLoggedIn：目前使用者處於登入狀態。
+                //
+                // 如果目前是訪客，就不需要重新確認會員身份。
+                if (membersRemoved && authStore.isLoggedIn) {
+
+                    // 重新向後端確認目前登入的會員是否仍然存在。
+                    //
+                    // 如果會員仍然存在，就更新會員資料。
+                    // 如果會員已被清除，就會將 currentUser 設為 null。
+                    // 導覽列的會員頭像也會跟著自動消失。
+                    await authStore.revalidateDatabaseMember()
+
+                    // 重新確認身份後，再檢查目前所在的頁面。
+                    //
+                    // !authStore.isLoggedIn：
+                    // 驚嘆號代表反轉判斷，這裡表示目前已經沒有登入。
+                    //
+                    // router.currentRoute.value：
+                    // 代表使用者目前正在瀏覽的頁面。
+                    //
+                    // meta.requiresAuth：
+                    // 代表這個頁面是否規定必須登入才能瀏覽。
+                    // 例如會員中心及結帳頁面。
+                    if (
+                        !authStore.isLoggedIn &&
+                        router.currentRoute.value.meta.requiresAuth
+                    ) {
+                        // 如果會員已被清除，而且正在瀏覽需要登入的頁面，
+                        // 就自動返回首頁，避免停留在空白的會員頁面。
+                        //
+                        // replace 會取代目前的瀏覽紀錄，
+                        // 避免按上一頁又回到原本的受保護頁面。
+                        await router.replace({ name: 'Home' })
+                    }
+                }
+            } catch (error) {
+                // 如果重新確認會員身份時發生網路或伺服器錯誤，
+                // 只記錄警告，不影響已經正常顯示的網站，
+                // 也不因為連線失敗就直接將會員登出。
+                console.warn('清理後重新確認會員狀態失敗。', error)
+            }
+        }
+        // 任何初始化失敗都走這裡，顯示重新載入按鈕；不在 Database 已選定後再偷偷換 Demo。
     } catch (error) {
         await minimumDisplay
 

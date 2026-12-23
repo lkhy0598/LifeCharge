@@ -25,11 +25,16 @@ try {
     // 取得 MySQL 連線工具，後面的查詢才有辦法執行；連不上由 catch 回覆通用錯誤。
     $pdo = connectDatabase();
 
-    // 確認連線到專案資料庫。
-    // 查目前選定的資料庫名稱；連線成功不代表選到正確庫，所以再比對 lifecharge。
+    // 讀取目前環境的連線設定。
+    // 本機與線上各用自己的 database.local.php，不把資料庫名稱寫死。
+    $databaseConfig = require dirname(__DIR__, 2)
+        . '/config/database.local.php';
+
+    // 查詢實際連到的資料庫，確認與設定一致。
+    // 只比較名稱，不將帳號或密碼輸出到網頁。
     $database = $pdo->query('SELECT DATABASE()')->fetchColumn();
 
-    if ($database !== 'lifecharge') {
+    if ($database !== $databaseConfig['database']) {
         throw new RuntimeException('Unexpected database.');
     }
 
@@ -78,8 +83,8 @@ try {
         'databaseConnected' => true,
         'ready' => $ready,
     ]);
-// 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
-// 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
+    // 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
+    // 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
 } catch (Throwable $error) {
     sendError(
         'BACKEND_UNAVAILABLE',

@@ -1,0 +1,18 @@
+# 網站首頁使用 Vue 建置產生的 index.html。
+DirectoryIndex index.html
+
+RewriteEngine On
+
+# 禁止瀏覽器直接存取後端設定、內部工具與儲存目錄。
+# PHP 內部的 require 不受這些網址規則影響。
+RewriteRule ^backend/(config|src|storage|scripts)(/|$) - [F,L,NC]
+
+# 報價網址對應現有 quote.php。
+RewriteRule ^api/checkout/quote$ backend/public/api/quote.php [L]
+
+# 其他 API 對應現有 PHP 入口。
+# 原本網址的查詢參數會保留，例如 requestKey。
+RewriteRule ^api/(health|games|csrf|me|login|logout|register|purchases|cleanup)$ backend/public/api/$1.php [L]
+
+# 公開圖片網址對應後端媒體目錄。
+RewriteRule ^media/(.*)$ backend/public/media/$1 [L]

@@ -31,3 +31,11 @@ dist-ssr
 # Backend private settings
 /backend/config/database.local.php
 /backend/storage/
+
+/backend/config/database.infinityfree.local.php
+
+# InfinityFree 部署檔案，包含私人資料庫設定
+/dist-infinityfree/
+
+# 資料庫匯出檔案
+/database/lifecharge-data.sql

@@ -86,33 +86,55 @@ try {
         $loginUser['passwordHash'] ?? $dummyHash
     );
 
-    // 帳號不存在或密碼不合，都回相同 INVALID_CREDENTIALS，避免錯誤訊息直接透露哪個帳號存在。
+    // 第一步：確認帳號存在，而且密碼正確。
+    //
+    // $loginUser === null：資料庫找不到這個會員。
+    // !$passwordMatches：使用者輸入的密碼不正確。
+    // ||：只要其中一項成立，就拒絕登入。
     if ($loginUser === null || !$passwordMatches) {
         sendError(
             'INVALID_CREDENTIALS',
-            '帳號、Email 或密碼錯誤。',
+            '帳號、Email 或密碼錯誤，或帳號已過期。',
             401
         );
     }
 
-    // 比對完成後另外取公開會員資料，不能把含 passwordHash 的登入查詢結果直接回前端。
+    // 第二步：取得可以回傳給前端的會員資料。
+    // 這裡也會取得剛剛新增的 expiresAt 到期時間。
     $user = findPublicUserById($pdo, $loginUser['id']);
 
-    if ($user === null) {
+    // 第三步：確認會員仍然存在，而且帳號沒有過期。
+    //
+    // $user === null：
+    // 代表查詢時會員已經不存在，可能已被背景清理。
+    //
+    // isMemberExpired($user['expiresAt'])：
+    // 將會員到期時間交給剛剛建立的函式判斷。
+    // 如果回傳 true，代表帳號已經過期。
+    //
+    // || 會由左往右判斷。
+    // 如果左邊已經成立，就不會執行右邊，
+    // 因此不會嘗試讀取不存在的會員資料。
+    if ($user === null || isMemberExpired($user['expiresAt'])) {
         sendError(
             'INVALID_CREDENTIALS',
-            '帳號、Email 或密碼錯誤。',
+            '帳號、Email 或密碼錯誤，或帳號已過期。',
             401
         );
     }
 
     // 全部驗證成功才更換 Session 編號、驗證碼與會員資料；回傳的 $user 不包含密碼雜湊。
-    $_SESSION = prepareMemberSession($user['id']);
+    // 登入成功後，同時將會員編號及帳號到期時間
+    // 交給 prepareMemberSession 建立登入資料。
+    $_SESSION = prepareMemberSession(
+        $user['id'],
+        $user['expiresAt']
+    );
 
     // Session 已更新才回會員成功結果，前端 Store 接到資料後才更新目前身份。
     sendSuccess($user);
-// 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
-// 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
+    // 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
+    // 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
 } catch (Throwable $error) {
     sendError(
         'LOGIN_UNAVAILABLE',

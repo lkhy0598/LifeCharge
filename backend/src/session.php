@@ -117,7 +117,11 @@ function touchAppSession(): void
 // 用途：登入／註冊成功後，準備一份新的會員暫存資料。
 // 傳入會員編號，回傳包含身份、活動時間與驗證碼的陣列。
 // 此處更新 Session 編號，但不直接覆寫 $_SESSION；註冊程式要等資料庫確認成功才套用。
-function prepareMemberSession(int $userId): array
+// $userId：登入的會員編號。
+// $expiresAt：會員帳號到期時間。
+// ?string 表示可以傳入日期字串或 null。
+// null 代表這個會員沒有帳號使用期限。
+function prepareMemberSession(int $userId, ?string $expiresAt): array
 {
     // 準備登入資料前也擋非法編號；InvalidArgumentException 是 PHP 內建的「傳入參數不合理」錯誤。
     if ($userId <= 0) {
@@ -137,8 +141,20 @@ function prepareMemberSession(int $userId): array
     // 只準備新身份資料，由呼叫端決定何時套用。
     // 交回新身份、現在時間與新 token。這只準備資料；register.php 等資料庫 commit 後才真正覆寫 $_SESSION。
     return [
+        // 記錄目前登入的會員編號。
         'user_id' => $userId,
+
+        // 記錄最後活動時間，用來判斷登入是否閒置過久。
         'last_activity' => time(),
+
+        // 記錄操作驗證碼，避免未經授權的操作。
         'csrf_token' => $token,
+
+        // 記錄會員帳號的到期時間。
+        // 即使資料庫中的會員已經被背景清理，
+        // 仍可透過尚未失效的 Session 判斷帳號是否過期。
+        //
+        // 這個時間不會因為會員持續操作而延長。
+        'expires_at' => $expiresAt,
     ];
 }

@@ -9,6 +9,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError } from '../services/apiClient'
 import { checkBackendHealth } from '../services/healthService'
+import { BACKEND_ENABLED } from '../config/system'
 
 export const useSystemStore = defineStore('system', () => {
     // checking 是還在判斷，status 描述工作進度；demoReason 記錄選 Demo 的原因。
@@ -28,7 +29,8 @@ export const useSystemStore = defineStore('system', () => {
     const isDatabase = computed(() => mode.value === 'database')
 
     // 用途：啟動時決定一次模式，回傳等待中的工作；重複呼叫共用同一份 Promise。
-    // 正式 build 固定 Demo，dev 才查健康狀態。400／401／403／409／429 是請求或業務錯誤，
+    // 是否檢查後端由 BACKEND_ENABLED 決定；一般 Pages 建置仍固定 Demo。
+    // 400／401／403／409／429 是請求或業務錯誤，
     // 不能拿來當後端離線偷偷退回 Demo；其他不可用狀態只在啟動階段選 Demo。
     function initialize() {
         // 有工作就原樣回傳，無論它還在等、已成功或已失敗；避免多個地方各發一次健康檢查。
@@ -42,15 +44,13 @@ export const useSystemStore = defineStore('system', () => {
         // 把工作放進 Promise，讓多個呼叫者等待相同結果，不重複發健康檢查。
         initializationPromise = Promise.resolve().then(async () => {
             try {
-                // 目前正式建置固定 Demo，不探測訪客的 localhost。
-                // Vite 在 build 時提供 DEV；!DEV 表示正式建置／preview，直接固定 Demo。
-                // 訪客不需本機資料庫，也不會對他的 localhost 探測 PHP。
-                if (!import.meta.env.DEV) {
-                    // 正式建置的 Demo 不算故障，下面將原因設為 static-build，便於測試識別。
+                // 未啟用後端時直接使用 Demo，不發送健康檢查。
+                // 本機 dev 與 InfinityFree 專用建置會啟用後端。
+                if (!BACKEND_ENABLED) {
                     mode.value = 'demo'
                     demoReason.value = 'static-build'
                 } else {
-                    // 只有 dev 才等待真正健康檢查；await 失敗進 catch，成功後 ready 決定 Database 或 Demo。
+                    // 啟用後端不代表連線一定成功，仍須等待 health 判斷。
                     const health = await checkBackendHealth()
 
                     // 三元條件：ready true 選 database，false 選 demo；demoReason 同步記錄後端尚未就緒。

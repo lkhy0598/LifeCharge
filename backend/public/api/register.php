@@ -95,7 +95,12 @@ try {
     }
 
     // 先準備新登入身份，但等 commit 確認資料庫成功後才放入 $_SESSION，避免登入不存在的會員。
-    $newSession = prepareMemberSession($userId);
+    // 新會員註冊成功後會自動登入，
+    // 因此也必須一併記錄會員帳號的到期時間。
+    $newSession = prepareMemberSession(
+        $userId,
+        $user['expiresAt']
+    );
 
     $pdo->commit();
 
@@ -104,8 +109,8 @@ try {
     $_SESSION = $newSession;
 
     sendSuccess($user, 201);
-// 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
-// 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
+    // 接住這次流程發生的錯誤，避免把內部 SQL、檔案位置或設定資訊直接回傳。
+    // 503 代表目前無法完成／確認，前端不能直接當成未登入或未成交。
 } catch (Throwable $error) {
     // 只有確實有 PDO 連線且交易還在才撤銷；避免捕捉錯誤時又因未建立連線產生第二個錯誤。
     if ($pdo instanceof PDO && $pdo->inTransaction()) {

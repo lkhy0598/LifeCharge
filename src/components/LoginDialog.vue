@@ -41,6 +41,10 @@
                 </v-form>
 
                 <v-form v-else @submit.prevent="handleRegister">
+                    <!-- 公開展示網站的註冊提醒，僅在註冊表單顯示 -->
+                    <v-alert type="warning" variant="tonal" density="compact" class="mb-4 text-body-2">
+                        本站為作品展示，帳號及相關資料將定期清除。請勿填入敏感個資或使用與其他網站相同的密碼。
+                    </v-alert>
                     <template v-for="field in registrationFields" :key="field.key">
                         <label :for="`register-${field.key}`" class="d-block mb-2">
                             {{ field.label }}
@@ -340,8 +344,8 @@ async function submitMember(register) {
         // 先執行驗證，再用 ! 讀是否失敗；失敗時錯誤已放到 fieldErrors，因此直接停，不送 API。
         if (!validateRegistration()) return
 
-    // 分支二：這次是登入。|| 只要帳號／Email 去空白後為空，或密碼本身是空文字，就提示先填完。
-    // 登入不套註冊的新密碼最低 8 字規則，否則可能擋住匯入的舊測試會員。密碼也不 trim。
+        // 分支二：這次是登入。|| 只要帳號／Email 去空白後為空，或密碼本身是空文字，就提示先填完。
+        // 登入不套註冊的新密碼最低 8 字規則，否則可能擋住匯入的舊測試會員。密碼也不 trim。
     } else if (!username.value.trim() || !password.value) {
         loginError.value = '請輸入帳號或 Email 與密碼'
         return
@@ -389,14 +393,14 @@ async function submitMember(register) {
         if (destination) {
             // 請 Router 換到原頁，await 等這次導覽結束；這不是重新整理網頁，也不自動提交購買。
             await router.push(destination)
-        // 導頁情況二：沒原目的地且剛完成註冊，就進會員頁。
-        // 若沒目的地又只是一般登入，兩個分支都不走，使用者留在原本頁面。
+            // 導頁情況二：沒原目的地且剛完成註冊，就進會員頁。
+            // 若沒目的地又只是一般登入，兩個分支都不走，使用者留在原本頁面。
         } else if (register) {
             await router.push('/member')
         }
 
-    // 失敗路徑：Store／Service 送出的錯誤會進這裡，例如帳號已用、CSRF 失效、後端連不上。
-    // 不在失敗時切成 Demo，也不自動再送註冊或登入；顯示原因讓使用者確認後操作。
+        // 失敗路徑：Store／Service 送出的錯誤會進這裡，例如帳號已用、CSRF 失效、後端連不上。
+        // 不在失敗時切成 Demo，也不自動再送註冊或登入；顯示原因讓使用者確認後操作。
     } catch (error) {
 
         // || 先取有內容的 error.message，沒有才顯示右側通用提示；這個寫法是挑文字，不是驗兩項條件。
@@ -405,8 +409,8 @@ async function submitMember(register) {
         // 後端若有個別欄位錯誤就放進輸入框下方；?? 只有 null／undefined 時才用空物件 {}，表示沒有欄位提示。
         fieldErrors.value = error.fields ?? {}
 
-    // 不論成功、失敗，甚至 try 裡提早 return，都會執行這段收尾。
-    // 先清三份密碼，再解除忙碌；只還原按鈕、不自行清會員身份，避免把已成功登入的人又登出。
+        // 不論成功、失敗，甚至 try 裡提早 return，都會執行這段收尾。
+        // 先清三份密碼，再解除忙碌；只還原按鈕、不自行清會員身份，避免把已成功登入的人又登出。
     } finally {
         clearPasswords()
         isSubmitting.value = false

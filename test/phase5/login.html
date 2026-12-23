@@ -154,9 +154,9 @@
                 const payload = await response.json()
 
                 const sessionCleared =
-                    response.status === 401
-                    && payload.ok === false
-                    && payload.error?.code === 'UNAUTHENTICATED'
+                    response.status === 200
+                    && payload.ok === true
+                    && payload.data === null
 
                 show({
                     loggedOut: result.loggedOut,

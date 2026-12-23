@@ -2,7 +2,7 @@
 
 ## 0. Codex 首要指令（請先閱讀）
 
-你正在協助升級一個**已完成 V1、已發布 GitHub Pages** 的 Vue 專案 LifeCharge。
+本文件保留 V2 的原始規格與階段紀錄；**目前 V2 已建置完成並發布 GitHub Pages Demo**。現況見第 9 節與 README；以下第一輪盤點指令是當時的工作流程，不代表現在仍未開始。
 
 - GitHub Pages：https://lkhy0598.github.io/LifeCharge/#/
 - Repository：https://github.com/lkhy0598/LifeCharge
@@ -63,9 +63,9 @@ D. 「風險清單」：尤其是登入/購買、圖片路徑、GitHub Pages、C
 E. 「分階段執行順序」與每階段驗收方法。
 F. 如有必須由使用者決定的架構選項，列出選項及建議，**停下等待確認**。
 
-## 4. 建議架構（僅供盤點後修訂）
+## 4. 目錄架構（依實作更新）
 
-保留 V1 原有根目錄與前端檔案；依需要新增：
+保留 V1 原有根目錄與前端檔案；目前主要目錄如下：
 
 ```text
 LifeCharge/
@@ -76,13 +76,19 @@ LifeCharge/
 │   ├── stores/                 # 視現況調整 game/auth/cart，新增 systemStore
 │   ├── router/                 # 保留既有路由，不新增 /register 頁面路由
 │   ├── data/                   # 保留 V1 JSON
-│   └── services/               # 視需要新增 API、game、auth service
+│   ├── config/                 # 啟動時間、health 逾時、後端媒體基底
+│   └── services/               # API、health、game、auth、purchase service
 ├── backend/
-│   ├── api/                    # health / games / register / login / me / purchases
-│   └── config/                 # 安全的資料庫連線設定
+│   ├── public/
+│   │   ├── api/                # 九支公開 API 入口
+│   │   └── media/              # 後端圖片
+│   ├── src/                    # 八支共用工具
+│   ├── scripts/seed.php        # 命令列預檢／匯入，不是 seed.sql
+│   └── config/                 # app 與安全的資料庫連線設定
 ├── database/
-│   ├── schema.sql
-│   └── seed.sql                # 僅測試資料，勿包含真實帳密
+│   └── schema.sql
+├── docs/                       # 程式導讀與文件核對紀錄
+├── test/                       # 各階段獨立頁與恢復測試
 ├── index.html
 ├── package.json
 ├── vite.config.js
@@ -129,7 +135,7 @@ LifeCharge/
 
 ### Phase 3：自動模式與 Service 層
 - 新增系統狀態管理、API 健康檢查與 Demo 選擇邏輯。
-- GitHub Pages 固定 Demo；本機可用時 Database，不可用時 Demo。
+- GitHub Pages 固定 Demo；本機與 InfinityFree 啟動時檢查後端，健康檢查的降級條件見 README。
 - 驗收：無手動切換，且不混淆身份資料。
 
 ### Phase 4：遊戲 API 與 gameStore
@@ -145,7 +151,7 @@ LifeCharge/
 
 ### Phase 6：購買紀錄持久化
 - 本輪已驗收：報價、購買 API、真實 Checkout 送單、重新登入保留擁有權、相同請求只建一筆訂單及中途失敗的交易回滾；8 項自動恢復測試全部 PASS，正式建置成功。詳細紀錄見 README「Phase 6：報價、購買與結果恢復」。
-- 限制與後續：同一 Session 的測試不代表跨連線真正並行寫入已驗證，留待整合測試。正式入口仍為 Demo，尚未整合整站 Database 啟動流程。
+- 測試限制：同一 Session 的測試不代表跨連線真正並行寫入已驗證；此項仍未獨立驗證。正式入口已在 Phase 7 整合 Database 啟動流程。
 - 保留 V1 購物車 UI 與暫存流程。
 - Database Mode 由後端驗證商品、價格、會員身份，使用交易寫入訂單及項目；處理重複提交。
 - Demo Mode 維持 V1 模擬購買與 sessionStorage。
@@ -154,13 +160,14 @@ LifeCharge/
 ### Phase 7：整合、故障與安全測試
 - 正式 main.js 已接上模式與 Store 初始化，StartupScreen.vue 負責提示。提示最短 2 秒；同分頁相同模式重新整理略過提示，模式改變再次顯示，仍重新檢查後端。
 - 已回報正式 Database 購買、DB 中斷後報價失敗與恢復、雙模式購買資料隔離、會員路由保護、固定 Demo preview 與手機版正常。完整紀錄與驗收限制見 README「Phase 7：正式入口整合與手動驗收」。
-- 跨連線並行購買及公開網站部署後驗收仍未完成，不以同 Session 重複送單測試或本機 preview 代替。
+- 跨連線並行購買仍未獨立驗證，不以同 Session 重複送單代替；公開 GitHub Pages Demo 已在後續合併 main 後部署並由使用者確認。
 - 測試正常、API 不通、DB 不通、API timeout、401/409 等業務錯誤。
 - 驗證切換前後身份隔離、購買不重複、Router Guard 正確。
 - 驗證所有現有頁面、RWD、圖片、build、GitHub Pages 路由。
 - 驗收：V1 主要功能無回歸。
 
 ### Phase 8：GitHub 與文件
+- 已完成 feature/v2 的 PR 合併與 GitHub Pages Demo 部署；PHP 與 MySQL 維持本機使用。此為既有完成紀錄，本次文件修訂未重新部署或執行線上驗收。
 - 已新增 docs/V2程式導讀.md，整理四層分工、PHP 與前端函式對照、登入／購買實例、錯誤恢復、暫存與修改位置；README 已連結並更新目前進度。僅整理文件，未因此重構程式。
 - 提供 `.gitignore`、安全範例設定、schema/seed、README 啟動教學。
 - GitHub Repository 包含前端、後端及 SQL 原始碼；GitHub Pages 只部署靜態前端 Demo。
@@ -186,7 +193,7 @@ LifeCharge/
 
 第 3 節的 V1 唯讀盤點已完成，使用者接著確認了資料表與主要 API 規則，整理於第 10 節。
 
-**目前進度：Phase 1～6 已完成前述本輪驗收，Phase 7 已接上正式入口並完成多項手動整合測試。** 詳細已測與未測範圍見 README 的 Phase 6／7 紀錄；跨連線並行與公開部署後驗收尚未完成，函式教學文件仍待整理。後續沿已授權範圍逐步進行，不自行安裝、執行資料庫結構變更、提交或推送 Git。第 10 節各階段紀錄中的「尚未實作」是歷史狀態，以目前進度為準。
+**目前進度：Phase 1～8 的功能建置、正式入口整合、文件與公開 Demo 部署已完成。InfinityFree 資料庫版亦已上線，詳見第 11 節。** 函式教學已整理於 docs/V2程式導讀.md，後續亦已補充原始碼註解。跨 Session／資料庫連線真正並行購買仍未獨立驗證，保留為測試限制，不宣稱全部測試案例已通過。後續不自行安裝、執行資料庫結構變更、提交或推送 Git。第 10 節保留各階段當時的設計與驗收紀錄，其中「尚未實作／仍 Demo／待整合」不是目前狀態；目前狀態以本節及 README 為準。
 
 ## 10. 使用者已確認的整合設計（2026-10-21）
 
@@ -220,6 +227,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
   "data": {
     "service": "lifecharge-api",
     "apiVersion": 1,
+    "databaseConnected": true,
     "ready": true
   }
 }
@@ -241,7 +249,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 
 ### 10.4 五張資料表草案
 
-以下是已確認的邏輯設計，不是已執行的 SQL。實際 JSON、CHECK、collation 等語法待選定 MySQL/MariaDB 版本後核對。採 InnoDB、utf8mb4；時間以 UTC 儲存。ID 與外鍵型別一致；外鍵限制刪除，不以連鎖刪除清掉歷史資料。
+以下邏輯設計已實作於 `database/schema.sql`，使用 MySQL 8.4、InnoDB、utf8mb4_0900_ai_ci；不宣稱相容 XAMPP MariaDB。時間由應用程式以 UTC 寫入；DATETIME 本身不攜帶時區。ID 與外鍵型別一致；外鍵限制刪除，不以連鎖刪除清掉歷史資料。
 
 #### games
 
@@ -314,7 +322,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 | created_at | DATETIME |
 
 - `(user_id, request_key)` 唯一。
-- 相同 key、相同商品內容回傳原訂單；相同 key、不同內容拒絕。
+- 相同會員與 key 回傳原訂單；原 Session 報價仍存在時會比較商品與單價，內容不同拒絕。若該報價已不存在，現有實作直接回傳原訂單，不宣稱任何情況都能核對新的購買內容。
 - 不建立等待付款、退款等本次不需要的訂單狀態。
 
 #### order_items
@@ -357,8 +365,8 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 - 登入及 me 統一回傳 `{ id, username, email, displayName, avatar, purchasedGames }`，不含密碼／雜湊。
 - 採 PHP session + HttpOnly cookie，本機優先使用 Vite 同源 proxy；cookie、SameSite、來源驗證與 CSRF 須一併處理。
 - Database 登入閒置 30 分鐘過期，由後端明確檢查；登入／註冊成功更新 session ID 與 CSRF token。
-- CSRF token 隨 session 有效；前端記憶體保存並在寫入請求附上 `X-CSRF-Token`，使用者不需手動操作。
-- `/me` 的 401 表示未登入；網路／服務錯誤不能假裝已確認登出，也不轉 Demo。
+- CSRF token 保存在後端 Session；前端每次 POST 前先取得目前 token，附上 `X-CSRF-Token`，不長期快取至瀏覽器儲存，使用者不需手動操作。
+- `/me` 對訪客回 200 和 null，展示帳號過期回 401／ACCOUNT_EXPIRED。網路／服務錯誤不能假裝已確認登出，也不轉 Demo。
 - 登出保留該模式購物車。Demo 也支援帳號或 Email 登入，不顯示註冊入口或停用說明。
 - `403 + CSRF_TOKEN_INVALID` 時先呼叫 me：仍登入則取得有效 CSRF token；已過期則請重新登入。其他 403 不一律當作 CSRF 錯誤。
 - 購買遇到 CSRF 問題不自動重送：恢復認證後以原 requestKey 查詢，成功顯示訂單；查不到則驗證報價並由使用者再次確認；查詢失敗保留狀態。
@@ -372,7 +380,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 | GET /api/purchases?requestKey=… | 查詢目前登入會員的該次購買結果 |
 
 - 三支都需登入；POST 需 CSRF。身份取自 session，不信任前端 userId。
-- 報價收到 `{ gameIds: [1, 16] }`，回傳商品明細、總額與 quoteId。報價暫存 PHP session，有效 10 分鐘，不新增報價表、不保證鎖價。
+- 報價收到 `{ gameIds: [1, 16] }`，回傳 userId、quoteId、expiresAt、items、totalAmount、currency。報價暫存 PHP session，目前有效 300 秒（5 分鐘），不新增報價表、不保證鎖價。每份限 1～100 個不重複 ID，每個 Session 最多 20 份有效報價。
 - 送單收到 `{ quoteId, requestKey }`。後端重新核對商品、擁有權、DB 價格，不接受前端價格作為成交依據。
 - 商品不存在或已擁有時整筆拒絕，前端更新後重新確認，不默默刪掉部分商品成交。
 - 報價過期或價格變更（包含降價）要求重新報價與確認。
@@ -395,7 +403,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 | 400 | 欄位不合法，顯示欄位錯誤 |
 | 401 | 帳密錯誤、未登入或過期；登入失敗不透露帳號是否存在 |
 | 403 | CSRF 或權限拒絕；依 code 區分 |
-| 404 | 遊戲／訂單不存在 |
+| 404 | GET 購買查詢明確找不到訂單；報價／成交時商品不存在回 409，詳細頁未知 ID 由前端呈現找不到 |
 | 409 | 帳號重複、已擁有、價格變更、報價過期等衝突，依 code 處理 |
 | 429 | 請求過頻，提示稍後重試 |
 | 500 / 503 | 伺服器／DB 異常，提示及重試，不轉 Demo |
@@ -411,10 +419,10 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 - Phase 3 只驗收模式與 Service/啟動骨架；games、auth 尚未完成時，不宣稱完整 Database 可用，不用 Demo 身份冒充正式會員。
 - Phase 4 加入後端遊戲媒體提供與前端圖片解析適配；Phase 5 加入預設頭像與完整認證；Phase 6 加入報價、訂單、擁有權與冪等處理。
 - 每階段開始前仍須列出確切檔案、風險、回退與驗收，取得該階段授權；不得自行進入下一階段。
-- 已選定並驗證：XAMPP Apache/PHP 8.2.12 搭配獨立 MySQL 8.4.13；Apache 使用 8080，MySQL 使用 3306，不使用 XAMPP MariaDB。MySQL Windows 服務為 MySQL84，圖形管理工具為 Workbench。
+- 本機環境為 XAMPP Apache 搭配獨立 MySQL 8.4.13；PHP 原為 8.2.12，後續已升級並驗證為 8.2.35（歷史版本紀錄，不代表最新版本）。Apache 使用 8080，MySQL 使用 3306，不使用 XAMPP MariaDB。MySQL Windows 服務為 MySQL84，圖形管理工具為 Workbench。
 - 本機私有設定為 `backend/config/database.local.php`，已忽略且不提交 Git；連線到 lifecharge 的專用帳號為 lifecharge_app，限本機與 SELECT/INSERT/UPDATE。設定範本不保存真實憑證。
 - Apache `/lifecharge-backend/` 僅對應 `backend/public/`，限制本機存取；Vite `/api/health` 轉送至 Apache `/lifecharge-backend/api/health.php`。媒體 Base URL 為 `http://localhost:8080/lifecharge-backend/media/`，後續 Service 需集中管理，不寫死於資料庫。
-- Phase 5 已選定新密碼至少 8 字元、最多 72 bytes，使用 PASSWORD_BCRYPT；/me 與 /csrf 不延長閒置期限。登入／註冊限流參數及已實作錯誤碼見第 10.14 節與 README。尚待細化：Phase 6 有效操作的活動時間更新、報價與 requestKey 的分頁恢復／保存及請求內容比對方式、購買錯誤碼，不當成已完成的功能。
+- 新註冊使用 PASSWORD_BCRYPT，種子匯入使用 PASSWORD_DEFAULT（已驗證的 PHP 8.2 為 bcrypt）；密碼規則、限流與錯誤碼見 README。Phase 6 已完成建立報價／成交的活動時間更新、按會員保存待確認購買、原 requestKey 查詢及錯誤處理。
 - 頭像上傳需之後獨立批准；目前不增加上傳 API 或處理流程。
 
 ### 10.10 會員登入／註冊視窗（後續確認）
@@ -429,21 +437,22 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 - 關閉視窗時重設表單；下次開啟回到登入。關閉／取消流程沿用既有目的地清理語意，表單內部切換不可誤觸取消登入。
 - 註冊成功後自動登入，清理購物車中已擁有的遊戲，接續原目的地；無目的地則前往會員中心。
 - 手機維持單欄，視窗內容可上下捲動，確保關閉與送出操作可到達。
-- 隱藏入口不取代後端註冊驗證。Phase 5 已完成獨立視窗驗收；正式入口 Database 整合仍待後續處理。
+- 隱藏入口不取代後端註冊驗證。Phase 5 已完成獨立視窗驗收，Phase 7 已整合正式入口的 Database 身份與註冊流程。
 
 ### 10.11 啟動畫面與簡化暫存方案（Phase 3 討論確認）
 
-- 使用者選擇啟動畫面最少顯示約 3 秒，同時進行模式判斷與資料初始化，不等畫面結束才載入。
-- `src/config/system.js` 的 `STARTUP_MIN_DURATION_MS` 與 `HEALTH_CHECK_TIMEOUT_MS` 分別預設 3000ms。顯示時間與請求逾時獨立設定，不累加等待。
-- 啟動顯示「正在判斷運作模式…」，說明 Demo 展示模式／Database 資料庫模式；完成判斷後顯示對應模式與載入進度。公開靜態建置固定 Demo，不假裝檢查本機服務。
-- 只有最短時間已滿、必要資料已就緒才顯示可操作畫面；資料較慢則繼續等待，失敗顯示錯誤與重試，不因滿 3 秒就直接放行。
-- 目前只建立時間設定，尚未實作畫面或整合 main.js。整合時必須等待遊戲、會員、購物車初始化，不可顯示 Database 卻使用 Demo 會員或購買資料。
+- 初始討論為三秒，Phase 7 已改成兩秒；首次計時與初始化並行，模式改變則在判斷完成後計時。同模式重新整理略過提示及固定等待，但仍初始化資料。
+- `STARTUP_MIN_DURATION_MS` 目前為 2000ms，`HEALTH_CHECK_TIMEOUT_MS` 為 3000ms，兩者用途不同。
+- StartupScreen 顯示「正在判斷 DEMO 或 DATABASE 模式…」，判定後顯示所選模式與正在載入的文字；沒有百分比進度。公開靜態建置固定 Demo。
+- main.js 已等待遊戲、會員、購物車與初始路由就緒；失敗提供重新載入按鈕，需要提示時也等待最短顯示時間。
 - 依使用者要求簡化：不新增通用 storage.js。Phase 5 已由 cartStore 依模式選擇 `lifecharge-cart`（Demo）或 `lifecharge-database-cart`（Database）。
 - Demo 原登入與購買 keys 繼續保留；正式身份由 PHP session 驗證，正式擁有權從後端取得，不新增可冒充正式身份／擁有權的 sessionStorage 紀錄。
 - 兩種模式不搬移、不合併資料。不能假設重新整理會清除 sessionStorage；同分頁切換模式仍需使用獨立 key。關閉分頁或瀏覽器恢復分頁的行為不作安全依據。
-- Phase 5 已修改 authStore／cartStore，並在獨立 Database 視窗驗收另一模式購物車 key 未改動；正式入口仍未接入 systemStore，完整購物車測試矩陣尚未建立。
+- Phase 5 已修改 authStore／cartStore，Phase 7 已接入正式入口並人工確認隔離；完整購物車自動測試矩陣尚未建立。
 
 ### 10.12 Phase 1～3 實際進度與驗收範圍
+
+第 10.12～10.15 節為當時階段快照，其中「僅測試頁、正式入口仍 Demo、尚未開始購買」已由 Phase 6～8 完成。現況以第 9 節、README 及文件核對紀錄為準；歷史驗收範圍不改寫成當時已測全部功能。
 
 - Phase 1 已完成本機 PHP/Apache/MySQL、私有設定、PDO 連線、health 與 Vite proxy，包含停用／恢復服務的人工測試。
 - Phase 2 已完成 `database/schema.sql` 五張表、命令列 seed、後端圖片與預設頭像。初始筆數為 games 30、users 6、user_games 26、orders 0、order_items 0；重跑新增均為 0；六位會員的密碼雜湊驗證通過。
@@ -453,7 +462,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 - 400/429 的處理分支已存在，但尚未獨立執行案例；ready false、錯誤版本／格式等分支也尚未逐一測試，不將其描述為全部通過。
 - Pinia 包裝 action Promise，外部 `first === second` 不適合作為重複請求測試；以 Network 實際 fetch 數量確認。
 - 測試目錄實際名稱是 `test/phase3/`（非 tests）；`vite.config.js` 測試設定輸出至 `dist/phase3-check`，正式網站的一般建置不包含測試頁。
-- 正式測試頁預期不發出 health；透過 Network Fetch/XHR 驗收。正式建置目前一律 Demo，未來其他正式 Database 部署另行設計，不把 DEV 當成資料庫可用性。
+- 正式測試頁預期不發出 health；透過 Network Fetch/XHR 驗收。此處指 Phase 3 的靜態測試建置。InfinityFree 使用獨立建置。
 - Phase 4 遊戲資料已完成下節所列獨立驗收；完整前端 Database 啟動整合、認證與購買流程尚未完成。後續各階段仍須獨立批准，不因基礎模式測試完成而跳階段。
 
 ### 10.13 Phase 4 實際進度與驗收範圍
@@ -479,7 +488,7 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 - 密碼使用 PASSWORD_BCRYPT，新密碼至少 8 字元、最多 72 bytes，不含空白及空字元；舊會員登入不套用 8 字元下限。確認密碼不送 API；後端驗證失敗回 400／VALIDATION_FAILED 與 fields。JSON 媒體型別／過大內容另回 415／413。
 - Session 使用專用 Cookie、HttpOnly、SameSite=Lax、strict mode；本機 HTTP secure=false。後端 last_activity 檢查 1800 秒，登入／註冊更新 ID、token 與時間並清除先前資料。/me、/csrf 不延長期限；touchAppSession() 尚無端點呼叫，Phase 6 須明確接入有效活動時間更新，不能宣稱已有完整滑動閒置更新。
 - 登入／註冊先檢查 Origin，再依操作及 REMOTE_ADDR 限流，之後驗證 CSRF 與輸入。固定窗為登入 20 次／300 秒、註冊 5 次／600 秒；超額 429／RATE_LIMITED 與 Retry-After。storage/rate-limits 使用檔案鎖，失敗不略過限制；目前為本機單機方案，無過期檔自動清理，不代表公開部署限流架構。
-- apiClient 增加 POST、fields、retryAfter；authService 統一 Database 會員回應及兩種頭像網址。每次 POST 前取得 token，不長期保存或自動重送。/me 只有明確 401／UNAUTHENTICATED 才視為未登入，服務故障保持為錯誤。
+- apiClient 增加 POST、fields、retryAfter；authService 統一 Database 會員回應及兩種頭像網址。每次 POST 前取得 token，不長期保存或自動重送。/me 對訪客回 200 和 null，也相容舊版 401／UNAUTHENTICATED，服務故障保持為錯誤。
 - authStore 支援固定模式初始化、非同步登入／登出／註冊及 isBusy，先要求同模式遊戲 ready；失敗不轉 Demo。Database 身份不從瀏覽器暫存還原，且拒絕原 Demo purchaseGames。Demo 保留既有 keys，會員資料先複製並支援帳號或 Email 登入。
 - 403／CSRF_TOKEN_INVALID 時，authStore 查 /me 再取得有效 token，成功才同步身份並提示再次操作；不自動重送，重新驗證失敗也不假裝登出。此為會員操作處理，購買仍須在 Phase 6 先查原 requestKey。
 - LoginDialog 同窗切換登入／註冊，Demo 隱藏註冊；密碼可顯示，切換清除密碼與錯誤、保留目的地，關閉重設，提交鎖定，手機長表單可捲動。註冊自動登入後接續目的地，無目的地前往 /member。Member 登出等待成功後返回首頁；NavBar／Member 使用正規化頭像。
@@ -494,9 +503,19 @@ Service 負責 JSON/API 的讀寫、格式與型別整理；Store 保存畫面�
 
 - 使用者在 Phase 6 初步建立 auth.php 後，要求先檢視並整理重複功能。沿用現有架構，不引入框架或額外 bootstrap 檔案，不修改資料表與 API 網址。
 - backend/src/ 保留七支：database.php、response.php、request.php、session.php、csrf.php、user.php、rateLimit.php。auth.php 的要求登入／確認會員存在邏輯搬至 user.php；validation.php 的註冊驗證也併入 user.php，兩個檔案均已移除且無程式引用。
-- me.php 先 requireMemberId() 再連 DB，之後使用 requireAuthenticatedMember(PDO)，保留原本未登入優先 401 的行為。共同會員查詢仍不延長活動時間。
+- me.php 先用 getSessionMemberId() 判斷訪客並回 200 和 null，有會員編號才連 DB 並使用 requireAuthenticatedMember(PDO)。共同會員查詢仍不延長活動時間。
 - prepareMemberSession() 集中 token、session ID 更新與身份資料準備；登入套用回傳資料，註冊先準備、成功提交交易後才指定 $_SESSION，不在 commit 前建立新會員登入身份。
 - 七個 API 共用 requireRequestMethod() 與 JSON 回應工具；health／games 查詢保持原樣，僅統一方法檢查及輸出方式。保留 CSRF 與限流的獨立職責，不為減少檔案將所有 API 合併。
 - 已執行 14 支 PHP 語法檢查，使用者確認會員查詢、登入／登出、錯誤 CSRF、405 及 Allow 標頭、搬移後重複註冊拒絕與 session 共用後註冊成功。最後 health／games 輸出尚未另貼獨立驗收結果，不將語法檢查當成所有端點功能測試。
 - 使用者接受會員 AUTO_INCREMENT 可有空號，不新增連號機制、不重排主鍵；測試註冊會新增會員，重複插入失敗可能消耗 ID。
 - Phase 6 調整為先用一支 src/checkout.php 管理報價與訂單邏輯，不預先拆 orders.php；會員驗證沿用 user.php，不重新建立 auth.php。後續仍需商品驗證、整數分金額、交易、冪等與斷線查詢等原驗收要求，尚未開始購買 API 實作。
+
+## 11. InfinityFree 上線與展示資料清理（2026-12-23）
+
+- 已上線。GitHub Pages 保留 Demo，InfinityFree 在同一網域提供 Vue、PHP 與媒體，PHP 連線到 MariaDB。重新部署步驟見 [README](README.md#如何選擇執行環境)。
+- 已完成五張表與初始資料匯入、HTTPS 來源與 Cookie 設定、註冊警語、展示帳號到期判斷及每日清理。註冊限流仍保留。
+- ID 1～6 永久保留，其後新增的購買也不由此機制清除。其他展示會員從建立時間起算 7 天，重新登入不延長。到期驗證與資料刪除分開執行。
+- 登入失敗統一提示「帳號、Email 或密碼錯誤，或帳號已過期。」已登入會員被判定到期時顯示橘色提示「您的展示帳號已過期，請重新註冊。」離開受保護頁時不自動開啟登入視窗。
+- 訪客查詢 `GET /api/me` 回 200 與 `data: null`。過期身份回 401／ACCOUNT_EXPIRED，受保護操作仍要求登入。
+- Database 啟動後發出 `POST /api/cleanup`。線上以台灣日期限制每日最多嘗試一次，沒有請求就延後。清理採 PHP 的 UTC 時間判斷，透過交易移除到期會員及其擁有權、訂單明細和訂單。
+- 已回報首頁、註冊、購買、過期提示與清理結果。詳細證據與限制見[核對紀錄](docs/文件與專案核對紀錄.md)。
